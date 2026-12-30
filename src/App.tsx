@@ -47,7 +47,7 @@ export default function App() {
     sources: firstPreset.sources,
     memoryGuidelines: firstPreset.memoryGuidelines,
     recentMetrics: '',
-    enableWebSearch: true,
+    enableWebSearch: false,
   });
 
   const [activeRunId, setActiveRunId] = useState<string | null>(() => runs[0]?.id ?? null);
@@ -104,6 +104,7 @@ export default function App() {
         sources?: GroundedSource[];
         modelUsed?: string;
         createdAt?: string;
+        warning?: string | null;
         error?: string;
       };
 
@@ -123,6 +124,9 @@ export default function App() {
       setRuns((prev) => [record, ...prev].slice(0, 30));
       setActiveRunId(record.id);
       setComposerExpanded(false);
+      if (payload.warning) {
+        showNotice(payload.warning);
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Unexpected error during run.');
     } finally {

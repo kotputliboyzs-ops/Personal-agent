@@ -350,40 +350,54 @@ app.post('/api/katran/run', async (req, res) => {
 
     // Step A (optional): live web trend scout using google_search grounding
     let groundedBrief = '';
+    let webSearchUnavailableReason: string | null = null;
     const citedSources: Array<{ url: string; title?: string }> = [];
     const seenUrls = new Set<string>();
 
     if (enableWebSearch) {
-      const todayIso = new Date().toISOString().slice(0, 10);
-      const searchInteraction = await ai.interactions.create({
-        model: MODEL_NAME,
-        input: [
-          `Today's date is ${todayIso}.`,
-          `Research current short-form video angles, seasonal conversations, and trending topics from the last 24-72 hours (or current week if niche moves slower) across ${sourcesLabel} relevant to this vertical video niche: "${pageOrNiche}".`,
-          `Rules: Only cite real signals you find in search results. Never invent view counts, viral percentages, or breaking news.`,
-          `Summarize 6-8 concrete observations with source context, noting explicitly where no verified 24-72h breaking signal exists.`,
-        ].join('\n'),
-        tools: [{ type: 'google_search' }],
-        store: false,
-      });
+      try {
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const searchInteraction = await ai.interactions.create({
+          model: MODEL_NAME,
+          input: [
+            `Today's date is ${todayIso}.`,
+            `Research current short-form video angles, seasonal conversations, and trending topics from the last 24-72 hours (or current week if niche moves slower) across ${sourcesLabel} relevant to this vertical video niche: "${pageOrNiche}".`,
+            `Rules: Only cite real signals you find in search results. Never invent view counts, viral percentages, or breaking news.`,
+            `Summarize 6-8 concrete observations with source context, noting explicitly where no verified 24-72h breaking signal exists.`,
+          ].join('\n'),
+          tools: [{ type: 'google_search' }],
+          store: false,
+        });
 
-      groundedBrief = searchInteraction.output_text?.trim() || '';
+        groundedBrief = searchInteraction.output_text?.trim() || '';
 
-      for (const step of searchInteraction.steps ?? []) {
-        if (step.type === 'model_output') {
-          for (const block of step.content ?? []) {
-            if (block.type === 'text') {
-              for (const ann of block.annotations ?? []) {
-                if (ann.type === 'url_citation' && ann.url && !seenUrls.has(ann.url)) {
-                  seenUrls.add(ann.url);
-                  citedSources.push({ url: ann.url, title: ann.title });
+        for (const step of searchInteraction.steps ?? []) {
+          if (step.type === 'model_output') {
+            for (const block of step.content ?? []) {
+              if (block.type === 'text') {
+                for (const ann of block.annotations ?? []) {
+                  if (ann.type === 'url_citation' && ann.url && !seenUrls.has(ann.url)) {
+                    seenUrls.add(ann.url);
+                    citedSources.push({ url: ann.url, title: ann.title });
+                  }
                 }
               }
             }
           }
         }
+      } catch (searchErr: unknown) {
+        const sErr = searchErr as { status?: number; message?: string };
+        const sStatus = sErr?.status;
+        const sMsg = sErr?.message || 'Live web search unavailable';
+        console.warn(`Katran web search skipped (${sStatus ?? 'unknown'}): ${sMsg.slice(0, 180)}`);
+        webSearchUnavailableReason =
+          sStatus === 429 || sMsg.includes('429') || sMsg.includes('quota')
+            ? 'Live web search quota limit reached on this API key — continued with evergreen creative scouting (no live breaking news claimed).'
+            : 'Live web search was temporarily unavailable — continued with evergreen creative scouting.';
       }
     }
+
+    const webUsedSuccessfully = enableWebSearch && !webSearchUnavailableReason && citedSources.length > 0;
 
     // Step B: Full 5-stage structured Katran synthesis
     const systemInstruction = [
@@ -410,9 +424,9 @@ app.post('/api/katran/run', async (req, res) => {
       `- Sources to check: ${sourcesLabel}`,
       `- Memory / Guidelines: ${memoryGuidelines || 'None provided — apply standard brand safety and visual consistency rules.'}`,
       `- Recent Metrics (last 7 days): ${hasMetrics ? recentMetrics : 'NOT PROVIDED — output Pre-Publish Checklist & A/B Hook Test plan in Stage 5.'}`,
-      enableWebSearch
+      enableWebSearch && !webSearchUnavailableReason
         ? `\nLIVE WEB SEARCH SCOUT NOTES:\n${groundedBrief || 'No strong live signals returned; be transparent and avoid inventing breaking news.'}`
-        : `\nLIVE WEB SEARCH: Disabled by user. Scout evergreen high-retention angles and explicitly note that no live 24-72h news verification was performed.`,
+        : `\nLIVE WEB SEARCH: ${webSearchUnavailableReason || 'Disabled by user.'} Scout evergreen high-retention angles and explicitly note that no live 24-72h news verification was performed.`,
     ].join('\n');
 
     const interaction = await ai.interactions.create({
@@ -434,7 +448,7 @@ app.post('/api/katran/run', async (req, res) => {
 
     const parsed = JSON.parse(jsonText);
     if (parsed.summary) {
-      parsed.summary.webGrounded = enableWebSearch && citedSources.length > 0;
+      parsed.summary.webGrounded = webUsedSuccessfully;
       parsed.summary.mode = hasMetrics ? 'METRICS_LOOP' : 'PRE_PUBLISH_CHECKLIST';
     }
     if (parsed.stage5) {
@@ -446,17 +460,26 @@ app.post('/api/katran/run', async (req, res) => {
       sources: citedSources,
       modelUsed: MODEL_NAME,
       createdAt: new Date().toISOString(),
+      warning: webSearchUnavailableReason,
     });
   } catch (err: unknown) {
-    console.error('Katran run failed:', err);
-    const message = err instanceof Error ? err.message : 'Unexpected server error.';
+    const sdkErr = err as { status?: number; message?: string; name?: string };
+    const message = sdkErr?.message || (err instanceof Error ? err.message : 'Unexpected server error.');
+    const rawStatus = typeof sdkErr?.status === 'number' ? sdkErr.status : undefined;
+    console.error(`Katran run failed (${rawStatus ?? 'ERR'} ${sdkErr?.name ?? 'Error'}): ${message.slice(0, 300)}`);
+
     let status = 500;
     let userMessage = message;
 
-    if (message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED') || message.includes('403')) {
+    if (
+      rawStatus === 403 ||
+      message.includes('API_KEY_INVALID') ||
+      message.includes('PERMISSION_DENIED') ||
+      message.includes('403')
+    ) {
       status = 403;
       userMessage = 'Please check your API key in Settings > Secrets and try again.';
-    } else if (message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
+    } else if (rawStatus === 429 || message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
       status = 429;
       userMessage = 'API quota reached. Wait a moment or check your API key tier in Settings > Secrets.';
     } else if (message.includes('GEMINI_API_KEY')) {
