@@ -363,8 +363,17 @@ export function ShortVideoMaker({ run }: ShortVideoMakerProps) {
       });
 
       if (!response.ok) {
+        const contentType = response.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+          throw new Error('Server URL not connected. Publish the app and set Server URL in Options.');
+        }
         const errPayload = (await response.json().catch(() => ({}))) as { error?: string };
         throw new Error(errPayload.error || 'Voiceover generation failed.');
+      }
+
+      const ct = response.headers.get('content-type') || '';
+      if (!ct.includes('audio/')) {
+        throw new Error('Server URL not connected. Publish the app and set Server URL in Options.');
       }
 
       const wavBlob = await response.blob();

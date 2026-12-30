@@ -1,10 +1,10 @@
-import { ChevronDown, ChevronUp, Film, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Film, Plus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { BriefComposer } from './components/BriefComposer';
 import { HistoryView } from './components/HistoryView';
 import { MemoryView } from './components/MemoryView';
 import { StageReportView } from './components/StageReportView';
-import { apiUrl } from './lib/api';
+import { apiUrl, readApiJson } from './lib/api';
 import { DEFAULT_PRESETS, REFERENCE_FRAMES } from './lib/presets';
 import type {
   GroundedSource,
@@ -99,14 +99,14 @@ export default function App() {
         body: JSON.stringify(inputs),
       });
 
-      const payload = (await response.json()) as {
+      const payload = await readApiJson<{
         result?: KatranResult;
         sources?: GroundedSource[];
         modelUsed?: string;
         createdAt?: string;
         warning?: string | null;
         error?: string;
-      };
+      }>(response);
 
       if (!response.ok || !payload.result) {
         throw new Error(payload.error || 'Could not complete the Katran run.');
@@ -128,7 +128,11 @@ export default function App() {
         showNotice(payload.warning);
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Unexpected error during run.');
+      if (err instanceof Error && err.message === 'SERVER_NOT_CONNECTED') {
+        setError('SERVER_NOT_CONNECTED');
+      } else {
+        setError(err instanceof Error ? err.message : 'Unexpected error during run.');
+      }
     } finally {
       setIsRunning(false);
     }
@@ -172,80 +176,84 @@ export default function App() {
   const isHeroHome = nav === 'create' && !activeRun && !isRunning;
 
   return (
-    <div className="min-h-screen flex flex-col ambient-canvas text-[#1f1e1c]">
-      {/* Minimal Frosted Glass Top Bar */}
-      <header className="sticky top-0 z-30 h-14 bg-[#f4f2ee]/70 backdrop-blur-lg border-b border-stone-900/[0.06] px-4 sm:px-8 flex items-center justify-between gap-4 sm:gap-8">
-        <button
-          type="button"
-          onClick={() => {
-            setActiveRunId(null);
-            setComposerExpanded(true);
-            setNav('create');
-          }}
-          className="font-display text-xl font-medium tracking-tight text-[#1f1e1c] whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          Katran
-        </button>
+    <div className="min-h-screen flex flex-col ambient-canvas text-[#1f1e1c] safe-bottom">
+      {/* Screen-fit Frosted Glass Top Bar — zero clipping on 360px phones */}
+      <header className="sticky top-0 z-30 safe-top bg-[#f3f1ed]/72 backdrop-blur-xl border-b border-white/60">
+        <div className="h-13 px-3.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveRunId(null);
+              setComposerExpanded(true);
+              setNav('create');
+            }}
+            className="font-display text-lg font-medium tracking-tight text-[#1f1e1c] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Katran
+          </button>
 
-        <nav className="flex items-center gap-5 sm:gap-7 text-sm font-medium">
-          <button
-            type="button"
-            onClick={() => setNav('create')}
-            className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-              nav === 'create'
-                ? 'text-[#1f1e1c] underline underline-offset-8 decoration-[#c2410c] decoration-2'
-                : 'text-stone-500 hover:text-[#1f1e1c]'
-            }`}
-          >
-            Home
-          </button>
-          <button
-            type="button"
-            onClick={() => setNav('history')}
-            className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-              nav === 'history'
-                ? 'text-[#1f1e1c] underline underline-offset-8 decoration-[#c2410c] decoration-2'
-                : 'text-stone-500 hover:text-[#1f1e1c]'
-            }`}
-          >
-            History{runs.length > 0 ? ` (${runs.length})` : ''}
-          </button>
-          <button
-            type="button"
-            onClick={() => setNav('memory')}
-            className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-              nav === 'memory'
-                ? 'text-[#1f1e1c] underline underline-offset-8 decoration-[#c2410c] decoration-2'
-                : 'text-stone-500 hover:text-[#1f1e1c]'
-            }`}
-          >
-            Memory
-          </button>
-        </nav>
+          <nav className="flex items-center gap-3.5 sm:gap-6 text-[13px] sm:text-sm font-medium min-w-0">
+            <button
+              type="button"
+              onClick={() => setNav('create')}
+              className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                nav === 'create'
+                  ? 'text-[#1f1e1c] underline underline-offset-[6px] decoration-[#c2410c] decoration-2'
+                  : 'text-stone-500 hover:text-[#1f1e1c]'
+              }`}
+            >
+              Home
+            </button>
+            <button
+              type="button"
+              onClick={() => setNav('history')}
+              className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                nav === 'history'
+                  ? 'text-[#1f1e1c] underline underline-offset-[6px] decoration-[#c2410c] decoration-2'
+                  : 'text-stone-500 hover:text-[#1f1e1c]'
+              }`}
+            >
+              History{runs.length > 0 ? ` (${runs.length})` : ''}
+            </button>
+            <button
+              type="button"
+              onClick={() => setNav('memory')}
+              className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                nav === 'memory'
+                  ? 'text-[#1f1e1c] underline underline-offset-[6px] decoration-[#c2410c] decoration-2'
+                  : 'text-stone-500 hover:text-[#1f1e1c]'
+              }`}
+            >
+              Memory
+            </button>
+          </nav>
 
-        <button
-          type="button"
-          onClick={() => {
-            setActiveRunId(null);
-            setComposerExpanded(true);
-            setNav('create');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          className="px-3.5 py-1.5 text-xs font-medium rounded-lg glass-subtle text-[#1f1e1c] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          New Brief
-        </button>
+          <button
+            type="button"
+            aria-label="New Brief"
+            onClick={() => {
+              setActiveRunId(null);
+              setComposerExpanded(true);
+              setNav('create');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="inline-flex items-center justify-center gap-1 h-8 px-2.5 sm:px-3.5 text-xs font-medium rounded-lg glass-subtle text-[#1f1e1c] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5 sm:hidden" aria-hidden="true" />
+            <span className="hidden sm:inline">New Brief</span>
+          </button>
+        </div>
       </header>
 
       {/* Inline Glass Toast */}
       {notice && (
-        <div className="px-4 sm:px-6 pt-3">
-          <div className="max-w-[740px] mx-auto px-3.5 py-2 rounded-xl glass-panel text-xs font-medium text-stone-800 flex items-center justify-between">
+        <div className="px-3.5 sm:px-6 pt-2.5">
+          <div className="max-w-[720px] mx-auto px-3.5 py-2 rounded-xl glass-panel text-xs font-medium text-stone-800 flex items-center justify-between gap-2">
             <span>{notice}</span>
             <button
               type="button"
               onClick={() => setNotice(null)}
-              className="text-stone-400 hover:text-stone-700 cursor-pointer"
+              className="text-stone-400 hover:text-stone-700 cursor-pointer shrink-0"
               aria-label="Dismiss"
             >
               <X className="w-3.5 h-3.5" />
@@ -256,19 +264,18 @@ export default function App() {
 
       {/* Main Viewport */}
       <main
-        className={`flex-1 px-4 sm:px-6 ${
-          isHeroHome ? 'flex flex-col justify-center py-10 sm:py-16' : 'py-6 sm:py-8'
+        className={`flex-1 px-3.5 sm:px-6 ${
+          isHeroHome ? 'flex flex-col justify-center py-6 sm:py-12' : 'py-5 sm:py-8'
         }`}
       >
         {isHeroHome ? (
-          /* Serene Centered Claude-Inspired Home View */
-          <div className="w-full max-w-[720px] mx-auto space-y-7">
-            <div className="text-center space-y-2.5">
-              <h1 className="font-display text-3xl sm:text-5xl font-normal tracking-tight text-[#1f1e1c] [text-wrap:balance]">
+          <div className="w-full max-w-[680px] mx-auto space-y-5 sm:space-y-6">
+            <div className="text-center space-y-1.5 sm:space-y-2">
+              <h1 className="font-display text-[28px] leading-tight sm:text-5xl font-normal tracking-tight text-[#1f1e1c] [text-wrap:balance]">
                 What reel are we planning?
               </h1>
-              <p className="text-sm sm:text-[15px] text-stone-600">
-                Ideas, script, prompts, quality check, and upload tags — all in one quiet flow.
+              <p className="text-[13px] sm:text-[15px] text-stone-600 max-w-md mx-auto">
+                Ideas, script, voiceover, 9:16 video, and upload tags — all in one quiet place.
               </p>
             </div>
 
@@ -285,20 +292,20 @@ export default function App() {
               onLoadSampleMetrics={handleLoadSampleMetrics}
             />
 
-            {/* Subtle Compact Glass Preview Strip */}
-            <div className="pt-4 space-y-2.5">
-              <div className="text-center text-xs text-stone-500">
-                Sample 9:16 visual lock · 3D CGI Indian Food
+            {/* Compact Glass Preview Strip */}
+            <div className="pt-2 space-y-2">
+              <div className="text-center text-[11px] sm:text-xs text-stone-500">
+                Sample 9:16 style · 3D CGI Indian Food
               </div>
-              <div className="grid grid-cols-3 gap-3 max-w-[540px] mx-auto">
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-3 max-w-[460px] mx-auto">
                 {REFERENCE_FRAMES.map((frame) => (
                   <button
                     key={frame.id}
                     type="button"
                     onClick={() => handleApplyPreset(DEFAULT_PRESETS[0])}
-                    className="group p-1.5 rounded-2xl glass-subtle hover:bg-white/80 transition-all cursor-pointer text-left"
+                    className="group p-1 rounded-2xl glass-subtle hover:bg-white/80 transition-all cursor-pointer text-left"
                   >
-                    <div className="aspect-[9/16] max-h-[156px] w-full rounded-xl overflow-hidden relative bg-stone-900">
+                    <div className="aspect-[9/16] max-h-[132px] w-full rounded-xl overflow-hidden relative bg-stone-900">
                       {!brokenImages[frame.id] ? (
                         <img
                           src={frame.image}
@@ -312,11 +319,11 @@ export default function App() {
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center p-2 text-center text-stone-300">
                           <Film className="w-4 h-4 mb-1 text-stone-400" aria-hidden="true" />
-                          <span className="text-[11px]">{frame.title}</span>
+                          <span className="text-[10px]">{frame.title}</span>
                         </div>
                       )}
-                      <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/80 to-transparent pointer-events-none" />
-                      <div className="absolute inset-x-0 bottom-0 p-2 text-white text-[11px] font-medium truncate">
+                      <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/80 to-transparent pointer-events-none" />
+                      <div className="absolute inset-x-0 bottom-0 p-1.5 text-white text-[10px] font-medium truncate">
                         {frame.title}
                       </div>
                     </div>
@@ -326,11 +333,11 @@ export default function App() {
             </div>
           </div>
         ) : (
-          <div className="max-w-[980px] mx-auto space-y-6">
+          <div className="max-w-[980px] mx-auto space-y-5">
             {nav === 'create' && (
               <>
                 {activeRun && !composerExpanded ? (
-                  <div className="glass-panel rounded-2xl px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3">
+                  <div className="glass-panel rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="text-sm font-medium text-[#1f1e1c] truncate">
                         {activeRun.inputs.pageOrNiche}
@@ -378,7 +385,7 @@ export default function App() {
                 )}
 
                 {isRunning && (
-                  <section className="glass-panel rounded-2xl p-6 space-y-3">
+                  <section className="glass-panel rounded-2xl p-5 space-y-3">
                     <div className="font-display text-lg text-[#1f1e1c]">
                       Crafting all 5 stages...
                     </div>

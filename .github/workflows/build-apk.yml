@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       api_base_url:
-        description: 'Hosted Katran App URL (optional override, e.g. https://your-app.run.app)'
+        description: 'Published Katran App URL (e.g. https://your-app.run.app)'
         required: false
         type: string
 
@@ -69,18 +69,44 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Build Debug APK
+      - name: Build Signed Release APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
 
-      - name: Copy APK with clean name
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk katran-debug.apk
+          UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          SIGNED_APK="../katran.apk"
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          BUILD_TOOLS_DIR="$(ls -d "$SDK_DIR"/build-tools/* 2>/dev/null | sort -V | tail -n 1)"
 
-      - name: Upload APK artifact
+          if [ ! -f "$UNSIGNED_APK" ]; then
+            echo "Release APK not found at $UNSIGNED_APK"
+            ls -la app/build/outputs/apk/release/ || true
+            exit 1
+          fi
+
+          # Generate signing keystore so Android allows installing the release APK
+          keytool -genkeypair -v \
+            -keystore /tmp/katran-release.keystore \
+            -alias katran \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass katran123 -keypass katran123 \
+            -dname "CN=Katran, OU=Studio, O=Katran, L=IN, S=RJ, C=IN"
+
+          "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$UNSIGNED_APK" /tmp/katran-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks /tmp/katran-release.keystore \
+            --ks-key-alias katran \
+            --ks-pass pass:katran123 \
+            --key-pass pass:katran123 \
+            --out "$SIGNED_APK" \
+            /tmp/katran-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify "$SIGNED_APK"
+
+      - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: katran-android-apk
-          path: katran-debug.apk
+          path: katran.apk
           retention-days: 30
