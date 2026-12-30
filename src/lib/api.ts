@@ -3,6 +3,17 @@ const buildTimeBase = ((import.meta.env.VITE_API_BASE_URL as string | undefined)
   .trim()
   .replace(/\/+$/, '');
 
+export function normalizeServerUrl(raw: string): string {
+  let cleaned = raw.trim();
+  if (!cleaned) return '';
+  if (!/^https?:\/\//i.test(cleaned)) {
+    cleaned = `https://${cleaned}`;
+  }
+  cleaned = cleaned.replace(/\/api(\/.*)?$/i, '');
+  cleaned = cleaned.replace(/\/+$/, '');
+  return cleaned;
+}
+
 export function isNativeApp(): boolean {
   if (typeof window === 'undefined') return false;
   const win = window as unknown as {
@@ -11,20 +22,23 @@ export function isNativeApp(): boolean {
   if (typeof win.Capacitor?.isNativePlatform === 'function') {
     return win.Capacitor.isNativePlatform();
   }
-  return window.location.protocol === 'capacitor:' || (window.location.hostname === 'localhost' && window.location.port === '');
+  return (
+    window.location.protocol === 'capacitor:' ||
+    (window.location.hostname === 'localhost' && window.location.port === '')
+  );
 }
 
 export function getSavedServerUrl(): string {
   try {
-    return (window.localStorage.getItem(SERVER_URL_KEY) || '').trim().replace(/\/+$/, '');
+    return normalizeServerUrl(window.localStorage.getItem(SERVER_URL_KEY) || '');
   } catch {
     return '';
   }
 }
 
-export function saveServerUrl(url: string): void {
+export function saveServerUrl(url: string): string {
+  const cleaned = normalizeServerUrl(url);
   try {
-    const cleaned = url.trim().replace(/\/+$/, '');
     if (cleaned) {
       window.localStorage.setItem(SERVER_URL_KEY, cleaned);
     } else {
@@ -33,6 +47,7 @@ export function saveServerUrl(url: string): void {
   } catch {
     // ignore storage errors
   }
+  return cleaned;
 }
 
 export function getApiBaseUrl(): string {
@@ -47,9 +62,7 @@ export function apiUrl(path: string): string {
 export async function readApiJson<T>(response: Response): Promise<T> {
   const contentType = response.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
-    throw new Error(
-      'SERVER_NOT_CONNECTED',
-    );
+    throw new Error('SERVER_NOT_CONNECTED');
   }
   return (await response.json()) as T;
 }

@@ -177,9 +177,9 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col ambient-canvas text-[#1f1e1c] safe-bottom">
-      {/* Screen-fit Frosted Glass Top Bar — zero clipping on 360px phones */}
-      <header className="sticky top-0 z-30 safe-top bg-[#f3f1ed]/72 backdrop-blur-xl border-b border-white/60">
-        <div className="h-13 px-3.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
+      {/* Screen-fit Fixed Frosted Glass Top Bar */}
+      <header className="fixed top-0 inset-x-0 z-40 safe-top bg-[#f3f1ed]/85 backdrop-blur-xl border-b border-stone-900/[0.06]">
+        <div className="h-14 px-3.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
           <button
             type="button"
             onClick={() => {
@@ -187,9 +187,14 @@ export default function App() {
               setComposerExpanded(true);
               setNav('create');
             }}
-            className="font-display text-lg font-medium tracking-tight text-[#1f1e1c] whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 font-display text-lg font-medium tracking-tight text-[#1f1e1c] whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Katran
+            <img
+              src="/src/assets/images/katran_app_logo_1798644571545.jpg"
+              alt="Katran Studio"
+              className="w-7 h-7 rounded-lg object-cover shrink-0 shadow-xs"
+            />
+            <span>Katran</span>
           </button>
 
           <nav className="flex items-center gap-3.5 sm:gap-6 text-[13px] sm:text-sm font-medium min-w-0">
@@ -247,8 +252,8 @@ export default function App() {
 
       {/* Inline Glass Toast */}
       {notice && (
-        <div className="px-3.5 sm:px-6 pt-2.5">
-          <div className="max-w-[720px] mx-auto px-3.5 py-2 rounded-xl glass-panel text-xs font-medium text-stone-800 flex items-center justify-between gap-2">
+        <div className="fixed top-[calc(3.75rem+env(safe-area-inset-top,0px))] inset-x-0 z-50 px-3.5 sm:px-6 pointer-events-none">
+          <div className="max-w-[720px] mx-auto px-3.5 py-2 rounded-xl glass-panel text-xs font-medium text-stone-800 flex items-center justify-between gap-2 pointer-events-auto">
             <span>{notice}</span>
             <button
               type="button"
@@ -262,10 +267,10 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Viewport */}
+      {/* Main Viewport (padded below fixed header + safe area) */}
       <main
-        className={`flex-1 px-3.5 sm:px-6 ${
-          isHeroHome ? 'flex flex-col justify-center py-6 sm:py-12' : 'py-5 sm:py-8'
+        className={`flex-1 px-3.5 sm:px-6 pt-[calc(4.75rem+env(safe-area-inset-top,0px))] pb-8 ${
+          isHeroHome ? 'flex flex-col justify-center' : ''
         }`}
       >
         {isHeroHome ? (
@@ -290,6 +295,10 @@ export default function App() {
               presets={presets}
               onApplyPreset={handleApplyPreset}
               onLoadSampleMetrics={handleLoadSampleMetrics}
+              onServerUrlSaved={(url) => {
+                setError(null);
+                showNotice(url ? `Server saved! Tap Run now.` : 'Server URL cleared.');
+              }}
             />
 
             {/* Compact Glass Preview Strip */}
@@ -380,6 +389,10 @@ export default function App() {
                       presets={presets}
                       onApplyPreset={handleApplyPreset}
                       onLoadSampleMetrics={handleLoadSampleMetrics}
+                      onServerUrlSaved={(url) => {
+                        setError(null);
+                        showNotice(url ? `Server saved! Tap Run now.` : 'Server URL cleared.');
+                      }}
                     />
                   </div>
                 )}

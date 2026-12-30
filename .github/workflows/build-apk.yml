@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       api_base_url:
-        description: 'Published Katran App URL (e.g. https://your-app.run.app)'
+        description: 'Published Katran Studio URL (e.g. https://your-app.run.app)'
         required: false
         type: string
 
@@ -69,6 +69,90 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Apply Katran Studio Logo, Adaptive Icon & Status Bar Fit
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow 2>/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil)
+          python3 - <<'PY'
+          import os
+          from PIL import Image, ImageDraw
+
+          src = "src/assets/images/katran_app_logo_1798644571545.jpg"
+          img = Image.open(src).convert("RGBA")
+          res_dir = "android/app/src/main/res"
+
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          fg_sizes = {
+              "mipmap-mdpi": 108,
+              "mipmap-hdpi": 162,
+              "mipmap-xhdpi": 216,
+              "mipmap-xxhdpi": 324,
+              "mipmap-xxxhdpi": 432,
+          }
+
+          for folder, sz in sizes.items():
+              out_dir = os.path.join(res_dir, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              resized = img.resize((sz, sz), Image.LANCZOS)
+              resized.save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
+
+              mask = Image.new("L", (sz, sz), 0)
+              ImageDraw.Draw(mask).ellipse((0, 0, sz, sz), fill=255)
+              round_img = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+              round_img.paste(resized, (0, 0), mask)
+              round_img.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
+
+          for folder, fsz in fg_sizes.items():
+              out_dir = os.path.join(res_dir, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              canvas = Image.new("RGBA", (fsz, fsz), (194, 65, 12, 255))
+              inner = int(fsz * 0.72)
+              offset = (fsz - inner) // 2
+              canvas.paste(img.resize((inner, inner), Image.LANCZOS), (offset, offset))
+              canvas.save(os.path.join(out_dir, "ic_launcher_foreground.png"), "PNG")
+
+          # Explicit adaptive icon XMLs so Android 8-16 always renders Katran Studio logo
+          anydpi_dir = os.path.join(res_dir, "mipmap-anydpi-v26")
+          os.makedirs(anydpi_dir, exist_ok=True)
+          adaptive_xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+              '    <background android:drawable="@color/ic_launcher_background"/>\n'
+              '    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n'
+              '</adaptive-icon>\n'
+          )
+          with open(os.path.join(anydpi_dir, "ic_launcher.xml"), "w") as f:
+              f.write(adaptive_xml)
+          with open(os.path.join(anydpi_dir, "ic_launcher_round.xml"), "w") as f:
+              f.write(adaptive_xml)
+
+          bg_xml = os.path.join(res_dir, "values", "ic_launcher_background.xml")
+          os.makedirs(os.path.dirname(bg_xml), exist_ok=True)
+          with open(bg_xml, "w") as f:
+              f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#C2410C</color>\n</resources>\n')
+
+          # Keep content safely below Android status bar
+          styles_xml = os.path.join(res_dir, "values", "styles.xml")
+          if os.path.exists(styles_xml):
+              with open(styles_xml, "r") as f:
+                  s = f.read()
+              if "android:fitsSystemWindows" not in s:
+                  s = s.replace(
+                      "</style>",
+                      '    <item name="android:statusBarColor">#F3F1ED</item>\n    <item name="android:windowLightStatusBar">true</item>\n    <item name="android:fitsSystemWindows">true</item>\n</style>',
+                      1,
+                  )
+              with open(styles_xml, "w") as f:
+                  f.write(s)
+
+          print("Applied Katran Studio launcher icons & status bar theme.")
+          PY
+
       - name: Build Signed Release APK
         working-directory: android
         run: |
@@ -76,7 +160,7 @@ jobs:
           ./gradlew assembleRelease --no-daemon
 
           UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
-          SIGNED_APK="../katran.apk"
+          SIGNED_APK="../katran-studio.apk"
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           BUILD_TOOLS_DIR="$(ls -d "$SDK_DIR"/build-tools/* 2>/dev/null | sort -V | tail -n 1)"
 
@@ -86,13 +170,12 @@ jobs:
             exit 1
           fi
 
-          # Generate signing keystore so Android allows installing the release APK
           keytool -genkeypair -v \
             -keystore /tmp/katran-release.keystore \
             -alias katran \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -storepass katran123 -keypass katran123 \
-            -dname "CN=Katran, OU=Studio, O=Katran, L=IN, S=RJ, C=IN"
+            -dname "CN=Katran Studio, OU=Studio, O=Katran, L=IN, S=RJ, C=IN"
 
           "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$UNSIGNED_APK" /tmp/katran-aligned.apk
           "$BUILD_TOOLS_DIR/apksigner" sign \
@@ -107,6 +190,6 @@ jobs:
       - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: katran-android-apk
-          path: katran.apk
+          name: katran-studio-apk
+          path: katran-studio.apk
           retention-days: 30

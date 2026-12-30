@@ -1,6 +1,6 @@
 {
-  "appId": "com.katran.controller",
-  "appName": "Katran",
+  "appId": "com.katran.studio",
+  "appName": "Katran Studio",
   "webDir": "dist",
   "android": {
     "allowMixedContent": false

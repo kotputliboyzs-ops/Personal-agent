@@ -14,6 +14,7 @@ interface BriefComposerProps {
   presets: MemoryPreset[];
   onApplyPreset: (preset: MemoryPreset) => void;
   onLoadSampleMetrics: () => void;
+  onServerUrlSaved?: (url: string) => void;
   variant?: 'hero' | 'compact';
 }
 
@@ -27,6 +28,7 @@ export function BriefComposer({
   presets,
   onApplyPreset,
   onLoadSampleMetrics,
+  onServerUrlSaved,
   variant = 'hero',
 }: BriefComposerProps) {
   const [showOptions, setShowOptions] = useState(false);
@@ -239,8 +241,10 @@ export function BriefComposer({
                   <button
                     type="button"
                     onClick={() => {
-                      saveServerUrl(serverUrl);
+                      const cleaned = saveServerUrl(serverUrl);
+                      setServerUrl(cleaned);
                       setServerSaved(true);
+                      onServerUrlSaved?.(cleaned);
                     }}
                     className="px-3 py-1.5 text-xs font-medium rounded-lg bg-stone-900 text-white whitespace-nowrap shrink-0 cursor-pointer"
                   >
@@ -280,8 +284,10 @@ export function BriefComposer({
             <button
               type="button"
               onClick={() => {
-                saveServerUrl(serverUrl);
+                const cleaned = saveServerUrl(serverUrl);
+                setServerUrl(cleaned);
                 setServerSaved(true);
+                onServerUrlSaved?.(cleaned);
               }}
               className="px-3.5 py-2 text-xs font-medium rounded-lg bg-[#c2410c] text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
