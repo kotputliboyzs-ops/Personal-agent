@@ -74,7 +74,7 @@ export function BriefComposer({
             value={inputs.pageOrNiche}
             onChange={(e) => onChange({ ...inputs, pageOrNiche: e.target.value })}
             onKeyDown={handleKeyDown}
-            placeholder="Page or niche (e.g., 3D CGI Indian Food / Aloo Tikki)..."
+            placeholder="Topic / Idea (e.g., 3D CGI Indian Food, Horror Village)..."
             className="w-full bg-transparent text-[15px] leading-snug text-[#1f1e1c] placeholder:text-stone-400 resize-none focus:outline-none"
           />
         </div>
@@ -87,7 +87,7 @@ export function BriefComposer({
             aria-label="Language and Tone"
             value={inputs.languageAndTone}
             onChange={(e) => onChange({ ...inputs, languageAndTone: e.target.value })}
-            placeholder="Tone (e.g., Hinglish — crisp, playful)"
+            placeholder="Language & tone (e.g., Hinglish — playful, scary, calm)"
             className="w-full px-3 py-2 text-xs rounded-xl bg-white/50 border border-white/70 text-stone-800 placeholder:text-stone-400 focus:outline-none focus:bg-white/80 focus:border-[#c2410c]/40"
           />
         </div>

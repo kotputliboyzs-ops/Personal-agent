@@ -24,7 +24,59 @@ app.use('/api', (req, res, next) => {
 });
 
 const PORT = Number(process.env.PORT) || 3000;
-const MODEL_NAME = 'gemini-helium';
+const MODEL_NAME = 'gemini-3.5-flash-lite';
+const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-helium'];
+
+async function runWithModelFallback(
+  ai: GoogleGenAI,
+  request: {
+    input: string;
+    system_instruction?: string;
+    response_format?: { type: 'text'; mime_type: 'application/json'; schema: Record<string, unknown> };
+  },
+): Promise<{ outputText: string; modelUsed: string }> {
+  let lastErr: unknown = null;
+
+  for (let i = 0; i < FALLBACK_MODELS.length; i++) {
+    const model = FALLBACK_MODELS[i];
+    const maxAttempts = i === 0 ? 2 : 1;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const interaction = await ai.interactions.create({
+          model,
+          ...request,
+          store: false,
+        });
+        const text = interaction.output_text?.trim();
+        if (!text) {
+          throw new Error('Model returned an empty response.');
+        }
+        return { outputText: text, modelUsed: model };
+      } catch (err: unknown) {
+        lastErr = err;
+        const sdkErr = err as { status?: number; message?: string };
+        const msg = sdkErr?.message || '';
+        const isTransient =
+          sdkErr?.status === 503 ||
+          sdkErr?.status === 500 ||
+          sdkErr?.status === 429 ||
+          msg.includes('503') ||
+          msg.includes('high demand') ||
+          msg.includes('UNAVAILABLE');
+        console.warn(
+          `Katran model attempt failed (${model} #${attempt}, status=${sdkErr?.status ?? 'ERR'}): ${msg.slice(0, 140)}`,
+        );
+        if (!isTransient) throw err;
+        if (attempt < maxAttempts) {
+          await new Promise((resolve) => setTimeout(resolve, 900 * attempt));
+        }
+      }
+    }
+  }
+
+  throw lastErr ?? new Error('Service is temporarily busy. Please try again in a moment.');
+}
 
 const ALLOWED_VOICES = new Set(['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr']);
 
@@ -521,8 +573,7 @@ app.post('/api/katran/run', async (req, res) => {
         : `\nLIVE WEB SEARCH: ${webSearchUnavailableReason || 'Disabled by user.'} Scout evergreen high-retention angles and explicitly note that no live 24-72h news verification was performed.`,
     ].join('\n');
 
-    const interaction = await ai.interactions.create({
-      model: MODEL_NAME,
+    const { outputText: jsonText, modelUsed } = await runWithModelFallback(ai, {
       input: userPrompt,
       system_instruction: systemInstruction,
       response_format: {
@@ -530,13 +581,7 @@ app.post('/api/katran/run', async (req, res) => {
         mime_type: 'application/json',
         schema: KATRAN_JSON_SCHEMA,
       },
-      store: false,
     });
-
-    const jsonText = interaction.output_text?.trim();
-    if (!jsonText) {
-      throw new Error('Model returned an empty response. Please try again.');
-    }
 
     const parsed = JSON.parse(jsonText);
     if (parsed.summary) {
@@ -550,7 +595,7 @@ app.post('/api/katran/run', async (req, res) => {
     res.json({
       result: parsed,
       sources: citedSources,
-      modelUsed: MODEL_NAME,
+      modelUsed,
       createdAt: new Date().toISOString(),
       warning: webSearchUnavailableReason,
     });
@@ -571,6 +616,9 @@ app.post('/api/katran/run', async (req, res) => {
     ) {
       status = 403;
       userMessage = 'Please check your API key in Settings > Secrets and try again.';
+    } else if (rawStatus === 503 || message.includes('503') || message.includes('high demand')) {
+      status = 503;
+      userMessage = 'Server is temporarily busy right now. Please tap Run again in a few seconds.';
     } else if (rawStatus === 429 || message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
       status = 429;
       userMessage = 'API quota reached. Wait a moment or check your API key tier in Settings > Secrets.';

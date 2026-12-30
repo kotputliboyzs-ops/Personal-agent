@@ -269,8 +269,8 @@ export default function App() {
 
       {/* Main Viewport (padded below fixed header + safe area) */}
       <main
-        className={`flex-1 px-3.5 sm:px-6 pt-[calc(4.75rem+env(safe-area-inset-top,0px))] pb-8 ${
-          isHeroHome ? 'flex flex-col justify-center' : ''
+        className={`flex-1 px-3.5 sm:px-6 pt-[calc(5.25rem+env(safe-area-inset-top,0px))] pb-10 ${
+          isHeroHome ? 'flex flex-col justify-start sm:justify-center' : ''
         }`}
       >
         {isHeroHome ? (
