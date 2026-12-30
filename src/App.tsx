@@ -138,8 +138,8 @@ export default function App() {
       memoryGuidelines: preset.memoryGuidelines,
       sources: preset.sources,
     }));
-    setComposerExpanded(true);
     setNav('create');
+    if (activeRun) setComposerExpanded(true);
     showNotice(`Loaded "${preset.label}"`);
   };
 
@@ -165,40 +165,43 @@ export default function App() {
     setInputs((prev) => ({ ...prev, recentMetrics: matching.sampleMetrics }));
   };
 
+  const isHeroHome = nav === 'create' && !activeRun && !isRunning;
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#f6f7f9] text-slate-900">
-      {/* Compact 3-zone Top Bar */}
-      <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-sm border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8">
+    <div className="min-h-screen flex flex-col ambient-canvas text-[#1f1e1c]">
+      {/* Minimal Frosted Glass Top Bar */}
+      <header className="sticky top-0 z-30 h-14 bg-[#f4f2ee]/70 backdrop-blur-lg border-b border-stone-900/[0.06] px-4 sm:px-8 flex items-center justify-between gap-4 sm:gap-8">
         <button
           type="button"
           onClick={() => {
-            setNav('create');
+            setActiveRunId(null);
             setComposerExpanded(true);
+            setNav('create');
           }}
-          className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+          className="font-display text-xl font-medium tracking-tight text-[#1f1e1c] whitespace-nowrap shrink-0 cursor-pointer"
         >
           Katran
         </button>
 
-        <nav className="flex items-center gap-4 sm:gap-6 text-sm font-medium">
+        <nav className="flex items-center gap-5 sm:gap-7 text-sm font-medium">
           <button
             type="button"
             onClick={() => setNav('create')}
             className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
               nav === 'create'
-                ? 'text-slate-900 underline underline-offset-8 decoration-[#c2410c] decoration-2'
-                : 'text-slate-500 hover:text-slate-900'
+                ? 'text-[#1f1e1c] underline underline-offset-8 decoration-[#c2410c] decoration-2'
+                : 'text-stone-500 hover:text-[#1f1e1c]'
             }`}
           >
-            Create
+            Home
           </button>
           <button
             type="button"
             onClick={() => setNav('history')}
             className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
               nav === 'history'
-                ? 'text-slate-900 underline underline-offset-8 decoration-[#c2410c] decoration-2'
-                : 'text-slate-500 hover:text-slate-900'
+                ? 'text-[#1f1e1c] underline underline-offset-8 decoration-[#c2410c] decoration-2'
+                : 'text-stone-500 hover:text-[#1f1e1c]'
             }`}
           >
             History{runs.length > 0 ? ` (${runs.length})` : ''}
@@ -208,8 +211,8 @@ export default function App() {
             onClick={() => setNav('memory')}
             className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
               nav === 'memory'
-                ? 'text-slate-900 underline underline-offset-8 decoration-[#c2410c] decoration-2'
-                : 'text-slate-500 hover:text-slate-900'
+                ? 'text-[#1f1e1c] underline underline-offset-8 decoration-[#c2410c] decoration-2'
+                : 'text-stone-500 hover:text-[#1f1e1c]'
             }`}
           >
             Memory
@@ -219,25 +222,26 @@ export default function App() {
         <button
           type="button"
           onClick={() => {
-            setNav('create');
+            setActiveRunId(null);
             setComposerExpanded(true);
+            setNav('create');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          className="px-3 sm:px-4 py-1.5 text-xs font-medium rounded-md bg-[#c2410c] text-white hover:bg-[#9a3412] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="px-3.5 py-1.5 text-xs font-medium rounded-lg glass-subtle text-[#1f1e1c] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           New Brief
         </button>
       </header>
 
-      {/* Inline Toast */}
+      {/* Inline Glass Toast */}
       {notice && (
         <div className="px-4 sm:px-6 pt-3">
-          <div className="max-w-[960px] mx-auto px-3.5 py-2 rounded-md border border-slate-200 bg-white text-xs font-medium text-slate-800 flex items-center justify-between">
+          <div className="max-w-[740px] mx-auto px-3.5 py-2 rounded-xl glass-panel text-xs font-medium text-stone-800 flex items-center justify-between">
             <span>{notice}</span>
             <button
               type="button"
               onClick={() => setNotice(null)}
-              className="text-slate-400 hover:text-slate-700 cursor-pointer"
+              className="text-stone-400 hover:text-stone-700 cursor-pointer"
               aria-label="Dismiss"
             >
               <X className="w-3.5 h-3.5" />
@@ -246,160 +250,188 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Content */}
-      <main className="flex-1 px-4 sm:px-6 py-6 sm:py-8">
-        <div className="max-w-[960px] mx-auto space-y-6">
-          {nav === 'create' && (
-            <>
-              {!activeRun && (
-                <div className="space-y-1">
-                  <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 [text-wrap:balance]">
-                    Shorts &amp; Reels Planner
-                  </h1>
-                  <p className="text-sm text-slate-600">
-                    Pick a niche and tap Run 5 Stages to get ideas, script, prompts, QC check, and upload tags.
-                  </p>
-                </div>
-              )}
+      {/* Main Viewport */}
+      <main
+        className={`flex-1 px-4 sm:px-6 ${
+          isHeroHome ? 'flex flex-col justify-center py-10 sm:py-16' : 'py-6 sm:py-8'
+        }`}
+      >
+        {isHeroHome ? (
+          /* Serene Centered Claude-Inspired Home View */
+          <div className="w-full max-w-[720px] mx-auto space-y-7">
+            <div className="text-center space-y-2.5">
+              <h1 className="font-display text-3xl sm:text-5xl font-normal tracking-tight text-[#1f1e1c] [text-wrap:balance]">
+                What reel are we planning?
+              </h1>
+              <p className="text-sm sm:text-[15px] text-stone-600">
+                Ideas, script, prompts, quality check, and upload tags — all in one quiet flow.
+              </p>
+            </div>
 
-              {activeRun && !composerExpanded ? (
-                <div className="bg-white border border-slate-200 rounded-lg px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium text-slate-900 truncate">
-                      {activeRun.inputs.pageOrNiche}
-                    </div>
-                    <div className="text-xs text-slate-500 truncate">
-                      {activeRun.inputs.languageAndTone || 'Default tone'}
-                    </div>
-                  </div>
+            <BriefComposer
+              variant="hero"
+              inputs={inputs}
+              onChange={setInputs}
+              onRun={handleRunKatran}
+              onSavePreset={handleSavePreset}
+              isRunning={isRunning}
+              error={error}
+              presets={presets}
+              onApplyPreset={handleApplyPreset}
+              onLoadSampleMetrics={handleLoadSampleMetrics}
+            />
+
+            {/* Subtle Compact Glass Preview Strip */}
+            <div className="pt-4 space-y-2.5">
+              <div className="text-center text-xs text-stone-500">
+                Sample 9:16 visual lock · 3D CGI Indian Food
+              </div>
+              <div className="grid grid-cols-3 gap-3 max-w-[540px] mx-auto">
+                {REFERENCE_FRAMES.map((frame) => (
                   <button
+                    key={frame.id}
                     type="button"
-                    onClick={() => setComposerExpanded(true)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+                    onClick={() => handleApplyPreset(DEFAULT_PRESETS[0])}
+                    className="group p-1.5 rounded-2xl glass-subtle hover:bg-white/80 transition-all cursor-pointer text-left"
                   >
-                    <span>Edit</span>
-                    <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {activeRun && (
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => setComposerExpanded(false)}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
-                      >
-                        <span>Hide Brief</span>
-                        <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  )}
-                  <BriefComposer
-                    inputs={inputs}
-                    onChange={setInputs}
-                    onRun={handleRunKatran}
-                    onSavePreset={handleSavePreset}
-                    isRunning={isRunning}
-                    error={error}
-                    presets={presets}
-                    onApplyPreset={handleApplyPreset}
-                    onLoadSampleMetrics={handleLoadSampleMetrics}
-                  />
-                </div>
-              )}
-
-              {isRunning && (
-                <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
-                  <div className="text-sm font-semibold text-slate-900">
-                    Generating all 5 stages...
-                  </div>
-                  <div className="space-y-2 animate-pulse">
-                    <div className="h-3.5 bg-slate-100 rounded w-3/4" />
-                    <div className="h-3.5 bg-slate-100 rounded w-full" />
-                    <div className="h-3.5 bg-slate-100 rounded w-2/3" />
-                  </div>
-                </section>
-              )}
-
-              {!isRunning && activeRun && <StageReportView run={activeRun} />}
-
-              {!isRunning && !activeRun && (
-                <section className="space-y-3 pt-2">
-                  <div className="text-xs font-medium text-slate-500">
-                    Sample 9:16 Visual Style — 3D CGI Indian Food
-                  </div>
-                  <div className="grid grid-cols-3 gap-3 sm:gap-4">
-                    {REFERENCE_FRAMES.map((frame) => (
-                      <div
-                        key={frame.id}
-                        className="aspect-[9/16] max-h-[260px] w-full rounded-lg overflow-hidden relative bg-slate-900 border border-slate-200"
-                      >
-                        {!brokenImages[frame.id] ? (
-                          <img
-                            src={frame.image}
-                            alt={frame.title}
-                            referrerPolicy="no-referrer"
-                            onError={() =>
-                              setBrokenImages((prev) => ({ ...prev, [frame.id]: true }))
-                            }
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center text-slate-300">
-                            <Film className="w-5 h-5 mb-1 text-slate-400" aria-hidden="true" />
-                            <span className="text-xs">{frame.title}</span>
-                          </div>
-                        )}
-                        <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/80 to-transparent pointer-events-none" />
-                        <div className="absolute inset-x-0 bottom-0 p-2.5 text-white text-xs font-medium truncate">
-                          {frame.title}
+                    <div className="aspect-[9/16] max-h-[156px] w-full rounded-xl overflow-hidden relative bg-stone-900">
+                      {!brokenImages[frame.id] ? (
+                        <img
+                          src={frame.image}
+                          alt={frame.title}
+                          referrerPolicy="no-referrer"
+                          onError={() =>
+                            setBrokenImages((prev) => ({ ...prev, [frame.id]: true }))
+                          }
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center p-2 text-center text-stone-300">
+                          <Film className="w-4 h-4 mb-1 text-stone-400" aria-hidden="true" />
+                          <span className="text-[11px]">{frame.title}</span>
                         </div>
+                      )}
+                      <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/80 to-transparent pointer-events-none" />
+                      <div className="absolute inset-x-0 bottom-0 p-2 text-white text-[11px] font-medium truncate">
+                        {frame.title}
                       </div>
-                    ))}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="max-w-[980px] mx-auto space-y-6">
+            {nav === 'create' && (
+              <>
+                {activeRun && !composerExpanded ? (
+                  <div className="glass-panel rounded-2xl px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-[#1f1e1c] truncate">
+                        {activeRun.inputs.pageOrNiche}
+                      </div>
+                      <div className="text-xs text-stone-500 truncate">
+                        {activeRun.inputs.languageAndTone || 'Default tone'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setComposerExpanded(true)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg bg-white/70 border border-stone-900/10 text-stone-700 hover:bg-white whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <span>Edit</span>
+                      <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
                   </div>
-                </section>
-              )}
-            </>
-          )}
+                ) : (
+                  <div className="space-y-2">
+                    {activeRun && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setComposerExpanded(false)}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 hover:text-stone-900 cursor-pointer"
+                        >
+                          <span>Hide Brief</span>
+                          <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
+                    <BriefComposer
+                      variant="compact"
+                      inputs={inputs}
+                      onChange={setInputs}
+                      onRun={handleRunKatran}
+                      onSavePreset={handleSavePreset}
+                      isRunning={isRunning}
+                      error={error}
+                      presets={presets}
+                      onApplyPreset={handleApplyPreset}
+                      onLoadSampleMetrics={handleLoadSampleMetrics}
+                    />
+                  </div>
+                )}
 
-          {nav === 'history' && (
-            <HistoryView
-              runs={runs}
-              activeRunId={activeRunId}
-              onOpenRun={(run) => {
-                setActiveRunId(run.id);
-                setComposerExpanded(false);
-                setNav('create');
-              }}
-              onDeleteRun={(id) => {
-                setRuns((prev) => prev.filter((r) => r.id !== id));
-                if (activeRunId === id) {
+                {isRunning && (
+                  <section className="glass-panel rounded-2xl p-6 space-y-3">
+                    <div className="font-display text-lg text-[#1f1e1c]">
+                      Crafting all 5 stages...
+                    </div>
+                    <p className="text-xs text-stone-500">
+                      Checking safety rules, scouting ideas, writing script &amp; prompts, auditing quality, and building the publish plan.
+                    </p>
+                    <div className="space-y-2 pt-1 animate-pulse">
+                      <div className="h-3.5 bg-stone-900/10 rounded w-3/4" />
+                      <div className="h-3.5 bg-stone-900/10 rounded w-full" />
+                      <div className="h-3.5 bg-stone-900/10 rounded w-2/3" />
+                    </div>
+                  </section>
+                )}
+
+                {!isRunning && activeRun && <StageReportView run={activeRun} />}
+              </>
+            )}
+
+            {nav === 'history' && (
+              <HistoryView
+                runs={runs}
+                activeRunId={activeRunId}
+                onOpenRun={(run) => {
+                  setActiveRunId(run.id);
+                  setComposerExpanded(false);
+                  setNav('create');
+                }}
+                onDeleteRun={(id) => {
+                  setRuns((prev) => prev.filter((r) => r.id !== id));
+                  if (activeRunId === id) {
+                    setActiveRunId(null);
+                    setComposerExpanded(true);
+                  }
+                }}
+                onStartNew={() => {
                   setActiveRunId(null);
                   setComposerExpanded(true);
-                }
-              }}
-              onStartNew={() => {
-                setComposerExpanded(true);
-                setNav('create');
-              }}
-            />
-          )}
+                  setNav('create');
+                }}
+              />
+            )}
 
-          {nav === 'memory' && (
-            <MemoryView
-              presets={presets}
-              onLoadPreset={handleApplyPreset}
-              onAddPreset={(p) => {
-                setPresets((prev) => [p, ...prev]);
-                showNotice(`Added "${p.label}"`);
-              }}
-              onDeletePreset={(id) => {
-                setPresets((prev) => prev.filter((p) => p.id !== id));
-              }}
-            />
-          )}
-        </div>
+            {nav === 'memory' && (
+              <MemoryView
+                presets={presets}
+                onLoadPreset={handleApplyPreset}
+                onAddPreset={(p) => {
+                  setPresets((prev) => [p, ...prev]);
+                  showNotice(`Added "${p.label}"`);
+                }}
+                onDeletePreset={(id) => {
+                  setPresets((prev) => prev.filter((p) => p.id !== id));
+                }}
+              />
+            )}
+          </div>
+        )}
       </main>
     </div>
   );
