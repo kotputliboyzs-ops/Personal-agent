@@ -1,0 +1,11 @@
+{
+  "appId": "com.katran.controller",
+  "appName": "Katran",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Katran",
+  "description": "All-in-one AI Content Operations Controller for vertical short-form video pages (YouTube Shorts & Instagram Reels).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
