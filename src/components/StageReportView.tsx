@@ -9,9 +9,11 @@ import { useMemo, useState } from 'react';
 import { buildCompactJsonSummary, resultToMarkdown } from '../lib/markdown';
 import type { GatekeeperStatus, KatranRunRecord } from '../types/katran';
 import { CopyButton } from './CopyButton';
+import { ShortVideoMaker } from './ShortVideoMaker';
 
 type ReportTab =
   | 'all'
+  | 'video'
   | 'stage1'
   | 'stage2'
   | 'stage3'
@@ -89,6 +91,7 @@ export function StageReportView({ run }: StageReportViewProps) {
 
   const tabs: Array<{ id: ReportTab; label: string }> = [
     { id: 'all', label: 'All Stages' },
+    { id: 'video', label: 'Make Video' },
     { id: 'stage1', label: '1. Memory' },
     { id: 'stage2', label: '2. Scout' },
     { id: 'stage3', label: '3. Script' },
@@ -98,7 +101,7 @@ export function StageReportView({ run }: StageReportViewProps) {
     { id: 'json', label: 'JSON' },
   ];
 
-  const show = (tab: Exclude<ReportTab, 'all' | 'markdown' | 'json'>) =>
+  const show = (tab: Exclude<ReportTab, 'all' | 'video' | 'markdown' | 'json'>) =>
     activeTab === 'all' || activeTab === tab;
 
   return (
@@ -128,6 +131,13 @@ export function StageReportView({ run }: StageReportViewProps) {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveTab('video')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-[#c2410c] text-white hover:bg-[#9a3412] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span>Make 9:16 Video</span>
+            </button>
             <CopyButton text={markdown} label="Copy Markdown" />
             <CopyButton text={compactJson} label="Copy JSON" />
             <button
@@ -196,6 +206,9 @@ export function StageReportView({ run }: StageReportViewProps) {
           </div>
         </div>
       </section>
+
+      {/* VIDEO STUDIO */}
+      {activeTab === 'video' && <ShortVideoMaker run={run} />}
 
       {/* STAGE 1 */}
       {show('stage1') && (

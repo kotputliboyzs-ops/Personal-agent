@@ -26,6 +26,25 @@ app.use('/api', (req, res, next) => {
 const PORT = Number(process.env.PORT) || 3000;
 const MODEL_NAME = 'gemini-helium';
 
+const ALLOWED_VOICES = new Set(['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr']);
+
+// Audio TTS requires v1beta (SDK 3.0+ defaults to v1).
+let cachedAudioAi: GoogleGenAI | null = null;
+function getAudioAiClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY is not configured in server environment secrets.');
+  }
+  if (!cachedAudioAi) {
+    cachedAudioAi = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+  }
+  return cachedAudioAi;
+}
+
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -322,6 +341,79 @@ function sanitizeString(value: unknown, maxLen: number): string {
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'katran' });
+});
+
+app.post('/api/katran/tts', async (req, res) => {
+  try {
+    const text = sanitizeString(req.body?.text, 3000);
+    const requestedVoice = sanitizeString(req.body?.voice, 32);
+    const voice = ALLOWED_VOICES.has(requestedVoice) ? requestedVoice : 'Puck';
+    const language = sanitizeString(req.body?.language, 16) || 'en-IN';
+    const style =
+      sanitizeString(req.body?.style, 200) ||
+      'Natural, energetic short-form video narrator with crisp pacing and warm tone';
+
+    if (!text) {
+      res.status(400).json({ error: 'Script text is required to generate voiceover.' });
+      return;
+    }
+
+    const audioAi = getAudioAiClient();
+    const interaction = await audioAi.interactions.create({
+      model: 'gemini-3.8-flash-lite-tts',
+      input: [
+        {
+          type: 'text',
+          text,
+          annotations: [
+            {
+              type: 'speech_metadata',
+              style,
+            },
+          ],
+        },
+      ],
+      response_format: { type: 'audio' },
+      generation_config: {
+        speech_config: [
+          {
+            language,
+            voice,
+          },
+        ],
+      },
+      store: false,
+    });
+
+    const audio = interaction.output_audio;
+    if (!audio?.data) {
+      throw new Error(`No audio returned by voice model (status: ${interaction.status ?? 'unknown'})`);
+    }
+
+    const wavBuffer = Buffer.from(audio.data, 'base64');
+    res.setHeader('Content-Type', 'audio/wav');
+    res.setHeader('Content-Length', String(wavBuffer.length));
+    res.send(wavBuffer);
+  } catch (err: unknown) {
+    const sdkErr = err as { status?: number; message?: string; name?: string };
+    const message = sdkErr?.message || (err instanceof Error ? err.message : 'Voice generation failed.');
+    const rawStatus = typeof sdkErr?.status === 'number' ? sdkErr.status : undefined;
+    console.error(`Katran TTS failed (${rawStatus ?? 'ERR'} ${sdkErr?.name ?? 'Error'}): ${message.slice(0, 260)}`);
+
+    let status = 500;
+    let userMessage = message;
+    if (rawStatus === 403 || message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED')) {
+      status = 403;
+      userMessage = 'Please check your API key in Settings > Secrets and try again.';
+    } else if (rawStatus === 429 || message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
+      status = 429;
+      userMessage = 'Voice API quota reached. Please wait a moment and try again.';
+    } else if (message.includes('GEMINI_API_KEY')) {
+      status = 503;
+      userMessage = 'GEMINI_API_KEY is not configured yet.';
+    }
+    res.status(status).json({ error: userMessage });
+  }
 });
 
 app.post('/api/katran/run', async (req, res) => {
